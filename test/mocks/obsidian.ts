@@ -50,8 +50,21 @@ export class Modal {
 }
 export class TFile {}
 export class Component {
+	private _cleanups: Array<() => void> = [];
 	load() {}
-	unload() {}
+	/**
+	 * 对齐 Obsidian 语义：记录清理函数，unload 时统一执行。
+	 * 缺这个方法会让所有 `comp.register(...)` 的调用方（对比页、抽屉等）直接崩，
+	 * 且「卸载时是否真的清理」无法被断言。
+	 */
+	register(fn: () => void): void {
+		this._cleanups.push(fn);
+	}
+	unload() {
+		const fns = this._cleanups;
+		this._cleanups = [];
+		for (const fn of fns) fn();
+	}
 }
 
 /**
@@ -212,6 +225,10 @@ export class TextComponent {
 		this.inputEl = document.createElement("input");
 		this.inputEl.type = "text";
 		if (containerEl) containerEl.appendChild(this.inputEl);
+		// 与真实 Obsidian 一致：输入即更新内部值，供 getValue() 读取
+		this.inputEl.addEventListener("input", () => {
+			this.value = this.inputEl.value;
+		});
 	}
 	setValue(value: string): this { this.value = value; this.inputEl.value = value; return this; }
 	getValue(): string { return this.value || this.inputEl.value; }
